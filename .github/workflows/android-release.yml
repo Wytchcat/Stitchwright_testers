@@ -21,7 +21,7 @@ jobs:
         with:
           repository: Wytchcat/Stitchwright
           ref: ${{ inputs.source_ref }}
-          token: ${{ secrets.TEST_TOKEN }}
+          token: ${{ secrets.TESTERS_TOKEN }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
