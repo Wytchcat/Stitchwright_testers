@@ -9,6 +9,9 @@ on:
         description: Branch or tag of Wytchcat/Stitchwright to build
         default: main
         required: true
+      bump:
+        description: Take the next Android version after the last Android release (the automatic run sets this)
+        default: 'false'
 
 permissions:
   contents: write
@@ -29,6 +32,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Choose the Android version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          floor=$(tr -d '[:space:]' < stitchwright/android/version.txt)
+          last=$(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName --jq '.[].tagName' | grep '^stitchwright-android-v' | sed 's/^stitchwright-android-v//' | sort -V | tail -1)
+          version=$floor
+          if [ "${{ inputs.bump }}" = "true" ] && [ -n "$last" ]; then
+            next="${last%.*}.$(( ${last##*.} + 1 ))"
+            version=$(printf '%s\n%s\n' "$floor" "$next" | sort -V | tail -1)
+          fi
+          echo -n "$version" > stitchwright/android/version.txt
+          echo "Android version: $version"
       - name: Build the .apk
         working-directory: stitchwright/android
         env:
@@ -38,6 +54,7 @@ jobs:
         id: pack
         run: |
           version=$(tr -d '[:space:]' < stitchwright/android/version.txt)
+          echo "desktop=$(node -p "require('./stitchwright/package.json').version")" >> "$GITHUB_OUTPUT"
           mkdir out
           cp stitchwright/android/app/build/outputs/apk/release/*.apk "out/Stitchwright-$version.apk"
           (cd out && sha256sum "Stitchwright-$version.apk" > "Stitchwright-$version.apk.sha256")
@@ -48,4 +65,4 @@ jobs:
         run: |
           gh release create "stitchwright-android-v${{ steps.pack.outputs.version }}" out/* \
             --repo "${{ github.repository }}" --title "Stitchwright for Android ${{ steps.pack.outputs.version }}" \
-            --notes "Android build of Stitchwright ${{ steps.pack.outputs.version }}, signed with the fixed owner key."
+            --notes "Android build of Stitchwright ${{ steps.pack.outputs.version }}, built on desktop ${{ steps.pack.outputs.desktop }}, signed with the fixed owner key."
