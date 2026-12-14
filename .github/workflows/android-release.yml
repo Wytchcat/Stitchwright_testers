@@ -37,7 +37,7 @@ jobs:
       - name: Name it and sum it
         id: pack
         run: |
-          version=$(node -p "require('./stitchwright/package.json').version")
+          version=$(tr -d '[:space:]' < stitchwright/android/version.txt)
           mkdir out
           cp stitchwright/android/app/build/outputs/apk/release/*.apk "out/Stitchwright-$version.apk"
           (cd out && sha256sum "Stitchwright-$version.apk" > "Stitchwright-$version.apk.sha256")
