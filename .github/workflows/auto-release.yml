@@ -1,0 +1,44 @@
+name: Stitchwright automatic releases
+
+# Keeps the PC setup and the Android app in step with Stitchwright's main branch. Every 30 minutes it looks at the desktop
+# version on main: if no Windows setup exists for it, it builds one; if no Android release was built on it, it builds
+# one (or when the Android floor in stitchwright/android/version.txt is higher than the last Android release).
+# It only starts the two release workflows; they do the building. Run it by hand from the Actions page to check now.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look and start what is behind
+        env:
+          SOURCE_TOKEN: ${{ secrets.TESTERS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          THIS: ${{ github.repository }}
+        run: |
+          desktop=$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/Wytchcat/Stitchwright/contents/stitchwright/package.json?ref=main" --jq .content | base64 -d | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+          floor=$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/Wytchcat/Stitchwright/contents/stitchwright/android/version.txt?ref=main" --jq .content | base64 -d | tr -d '[:space:]')
+          echo "desktop on main: $desktop; Android floor: $floor"
+          running=$(gh run list --repo "$THIS" --status in_progress --status queued --json workflowName --jq '.[].workflowName' | grep -E 'Windows release|Android release' || true)
+          if [ -n "$running" ]; then echo "A release is already running; waiting."; exit 0; fi
+          tags=$(gh release list --repo "$THIS" --limit 100 --json tagName,body --jq '.[].tagName')
+          if ! echo "$tags" | grep -qx "stitchwright-v$desktop"; then
+            echo "No Windows setup for $desktop: starting one."
+            gh workflow run windows-release.yml --repo "$THIS" -f source_ref=main
+          fi
+          built_on=$(gh release list --repo "$THIS" --limit 100 --json tagName --jq '.[].tagName' | grep '^stitchwright-android-v' | while read -r t; do gh release view "$t" --repo "$THIS" --json body --jq .body; done)
+          last=$(echo "$tags" | grep '^stitchwright-android-v' | sed 's/^stitchwright-android-v//' | sort -V | tail -1)
+          need=false
+          echo "$built_on" | grep -q "built on desktop $desktop," || need=true
+          if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "$floor" "$last" | sort -V | tail -1)" = "$floor" ] && [ "$floor" != "$last" ]; then need=true; fi
+          if [ "$need" = true ]; then
+            echo "Android is behind: starting a build."
+            gh workflow run android-release.yml --repo "$THIS" -f source_ref=main -f bump=true
+          fi
