@@ -1,0 +1,53 @@
+name: Stitchwright Windows release
+
+# Builds the Windows setup program StitchwrightSetup-<version>.exe from the private Stitchwright repository and publishes
+# it with its SHA-256 as a release here, which is where the PC app's Check for updates looks. Run it from the Actions page.
+# The setup is not code-signed, so Windows SmartScreen may say "unknown publisher" (More info, then Run anyway).
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch or tag of Wytchcat/Stitchwright to build
+        default: main
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Wytchcat/Stitchwright
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.TESTERS_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install (Electron)
+        run: npm ci
+      - name: Engine test (must pass before anything is built)
+        run: node stitchwright/scripts/test-engine.mjs
+      - name: Build the setup
+        run: node stitchwright/scripts/make-setup.mjs --update-source github:Wytchcat/Stitchwright_testers
+      - name: Sum it
+        id: pack
+        shell: bash
+        run: |
+          version=$(node -p "require('./stitchwright/package.json').version")
+          cd dist
+          sha256sum "StitchwrightSetup-$version.exe" > "StitchwrightSetup-$version.exe.sha256"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "stitchwright-v${{ steps.pack.outputs.version }}" \
+            "dist/StitchwrightSetup-${{ steps.pack.outputs.version }}.exe" \
+            "dist/StitchwrightSetup-${{ steps.pack.outputs.version }}.exe.sha256" \
+            --repo "${{ github.repository }}" --title "Stitchwright ${{ steps.pack.outputs.version }}" \
+            --notes "Windows setup for Stitchwright ${{ steps.pack.outputs.version }}, built on GitHub."
