@@ -1,0 +1,29 @@
+name: Make the Android signing key (run once)
+
+# Makes the key Stitchwright for Android is signed with and stores it straight into this repository's secrets, so it is
+# never shown, downloaded or committed. Needs TEST_TOKEN to be allowed to write this repository's secrets. Refuses to
+# run if the key already exists, because a new key would stop installed tablets from updating.
+on:
+  workflow_dispatch:
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make and store the key
+        env:
+          GH_TOKEN: ${{ secrets.TEST_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh secret list --repo "$REPO" | grep -q '^STITCHWRIGHT_KEYSTORE_BASE64'; then
+            echo "The signing key already exists. Not replacing it."; exit 1
+          fi
+          pass=$(openssl rand -hex 24)
+          echo "::add-mask::$pass"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/key.jks" -storepass "$pass" -keypass "$pass" -alias stitchwright \
+            -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Stitchwright" >/dev/null 2>&1
+          base64 -w0 "$RUNNER_TEMP/key.jks" | gh secret set STITCHWRIGHT_KEYSTORE_BASE64 --repo "$REPO"
+          printf %s "$pass" | gh secret set STITCHWRIGHT_KEYSTORE_PASSWORD --repo "$REPO"
+          printf %s stitchwright | gh secret set STITCHWRIGHT_KEY_ALIAS --repo "$REPO"
+          rm -f "$RUNNER_TEMP/key.jks"
+          echo "Stored. Back up the key from the secrets? GitHub cannot show it again."
