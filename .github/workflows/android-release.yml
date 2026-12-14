@@ -29,19 +29,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Put the signing key in place (from secrets; never printed, never committed)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.STITCHWRIGHT_KEYSTORE_BASE64 }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || { echo "The signing key secret is not set."; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/stitchwright.jks"
       - name: Build the .apk
         working-directory: stitchwright/android
         env:
           STITCHWRIGHT_VERSION_CODE: ${{ github.run_number }}
-          STITCHWRIGHT_KEYSTORE: ${{ runner.temp }}/stitchwright.jks
-          STITCHWRIGHT_KEYSTORE_PASSWORD: ${{ secrets.STITCHWRIGHT_KEYSTORE_PASSWORD }}
-          STITCHWRIGHT_KEY_ALIAS: ${{ secrets.STITCHWRIGHT_KEY_ALIAS }}
         run: gradle --no-daemon assembleRelease
       - name: Name it and sum it
         id: pack
@@ -57,4 +48,4 @@ jobs:
         run: |
           gh release create "stitchwright-android-v${{ steps.pack.outputs.version }}" out/* \
             --repo "${{ github.repository }}" --title "Stitchwright for Android ${{ steps.pack.outputs.version }}" \
-            --notes "Android build of Stitchwright ${{ steps.pack.outputs.version }}, signed with the owner's key."
+            --notes "Android build of Stitchwright ${{ steps.pack.outputs.version }}, signed with the fixed owner key."
