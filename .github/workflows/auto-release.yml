@@ -26,7 +26,7 @@ jobs:
           desktop=$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/Wytchcat/Stitchwright/contents/stitchwright/package.json?ref=main" --jq .content | base64 -d | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
           floor=$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/Wytchcat/Stitchwright/contents/stitchwright/android/version.txt?ref=main" --jq .content | base64 -d | tr -d '[:space:]')
           echo "desktop on main: $desktop; Android floor: $floor"
-          running=$(gh run list --repo "$THIS" --status in_progress --status queued --json workflowName --jq '.[].workflowName' | grep -E 'Windows release|Android release' || true)
+          running=$( (gh api "repos/$THIS/actions/runs?status=in_progress&per_page=30" --jq '.workflow_runs[].name'; gh api "repos/$THIS/actions/runs?status=queued&per_page=30" --jq '.workflow_runs[].name') | grep -E 'Windows release|Android release' || true)
           if [ -n "$running" ]; then echo "A release is already running; waiting."; exit 0; fi
           tags=$(gh release list --repo "$THIS" --limit 100 --json tagName,body --jq '.[].tagName')
           if ! echo "$tags" | grep -qx "stitchwright-v$desktop"; then
