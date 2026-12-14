@@ -1,0 +1,51 @@
+name: Stitchwright Android release
+
+# Builds Stitchwright for Android from the private Stitchwright repository and publishes the .apk (and its SHA-256) as a
+# release here. The app's Check for updates reads this repository's public releases. Run it from the Actions page.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch or tag of Wytchcat/Stitchwright to build
+        default: main
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Wytchcat/Stitchwright
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.STITCHWRIGHT_REPO_TOKEN }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build the .apk
+        working-directory: stitchwright/android
+        env:
+          STITCHWRIGHT_VERSION_CODE: ${{ github.run_number }}
+        run: gradle --no-daemon assembleRelease
+      - name: Name it and sum it
+        id: pack
+        run: |
+          version=$(node -p "require('./stitchwright/package.json').version")
+          mkdir out
+          cp stitchwright/android/app/build/outputs/apk/release/*.apk "out/Stitchwright-$version.apk"
+          (cd out && sha256sum "Stitchwright-$version.apk" > "Stitchwright-$version.apk.sha256")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "stitchwright-android-v${{ steps.pack.outputs.version }}" out/* \
+            --repo "${{ github.repository }}" --title "Stitchwright for Android ${{ steps.pack.outputs.version }}" \
+            --notes "Android build of Stitchwright ${{ steps.pack.outputs.version }}, signed with the fixed test key."
