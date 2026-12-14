@@ -28,7 +28,9 @@ jobs:
         with:
           node-version: 24
       - name: Install (Electron)
-        run: npm ci
+        run: |
+          npm ci
+          node node_modules/electron/install.js
       - name: Engine test (must pass before anything is built)
         run: node stitchwright/scripts/test-engine.mjs
       - name: Build the setup
